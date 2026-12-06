@@ -1,0 +1,73 @@
+src/researchops/contract.py
+  s_7581b17a04c843::t_9d174a55ccbce3 24,184,199,503-504,550-551
+  s_7581b17a04c843::t_e50cac771fd2f3 244
+  s_7581b17a04c843::t_5e2a660ad63086 249-250,356
+  s_7581b17a04c843::t_bd33af4a469c84 304-354
+  s_7581b17a04c843::t_81f20e0f024965 366-374,380,494-502,507-508,517-524
+  s_7581b17a04c843::t_9f1f110dfd85ac 185-195
+  s_7581b17a04c843::t_891aef2894d588 25-30,174,233-236,238-239,241-243,245-248,251-266,278-283,294,375-379,405-406,429-433,447,449-450,453-454,534-548,552-553
+  s_7581b17a04c843::t_dda9310c283c5c 176-178,200,206,237,240
+docs/architecture.md
+  s_7581b17a04c843::t_891aef2894d588 66
+tests/test_contract.py
+  s_7581b17a04c843::t_9f1f110dfd85ac 167-171,176,214-219,284-299
+  s_7581b17a04c843::t_4ef73d89448321 23-29,382-383
+  s_7581b17a04c843::t_9d174a55ccbce3 246-265,346-355
+  s_7581b17a04c843::t_e6e66782599d9e 5,32-46
+  s_7581b17a04c843::t_e50cac771fd2f3 57-70,136,146,187,266-268,302-309,319,359,390-442
+  s_7581b17a04c843::t_dda9310c283c5c 93-113,443-481
+  s_7581b17a04c843::t_bd33af4a469c84 530-573
+  s_7581b17a04c843::t_81f20e0f024965 185-186,188-213,220-224,226-245
+  s_7581b17a04c843::t_5e2a660ad63086 483-529
+  s_7581b17a04c843::t_a5a89eade93a4b 356
+  s_7581b17a04c843::t_25b5cb2729b227 482
+README.md
+  s_7581b17a04c843::t_bd33af4a469c84 52
+  s_7581b17a04c843::t_9d174a55ccbce3 84
+  s_7581b17a04c843::t_891aef2894d588 44
+.github/workflows/research-gate.yml
+  s_7581b17a04c843::t_9d174a55ccbce3 18-19
+CONTRIBUTING.md
+  s_7581b17a04c843::t_5b6de35b2a2dc4 12
+.agents/skills/autoresearch-ops/references/protocol.md
+  s_7581b17a04c843::t_dda9310c283c5c 25
+  s_7581b17a04c843::t_891aef2894d588 58
+  s_7581b17a04c843::t_bd33af4a469c84 63
+AGENTS.md
+  s_7581b17a04c843::t_5b6de35b2a2dc4 11
+.agents/skills/autoresearch-ops/SKILL.md
+  s_7581b17a04c843::t_5b6de35b2a2dc4 36
+.github/PULL_REQUEST_TEMPLATE.md
+  s_7581b17a04c843::t_5b6de35b2a2dc4 23-24
+src/researchops/cli.py
+  s_7581b17a04c843::t_891aef2894d588 62-67,96-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a95dd4c0d4af4dc9f2b69e607d44f8eaacf1ab65",
+  "prompts": {},
+  "sessions": {
+    "s_7581b17a04c843": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24a92-92c2-77d3-b0cb-d4d92d3b8fdb",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Errrin <wyreve@bupt.edu.cn>"
+    }
+  },
+  "trace_turns": {
+    "t_4ef73d89448321": 1,
+    "t_5b6de35b2a2dc4": 1,
+    "t_5e2a660ad63086": 1,
+    "t_81f20e0f024965": 1,
+    "t_891aef2894d588": 1,
+    "t_9d174a55ccbce3": 1,
+    "t_9f1f110dfd85ac": 1,
+    "t_bd33af4a469c84": 1,
+    "t_dda9310c283c5c": 1,
+    "t_e50cac771fd2f3": 1,
+    "t_e6e66782599d9e": 1
+  }
+}
