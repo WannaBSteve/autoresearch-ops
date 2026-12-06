@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autoresearch-ops"
+version = "0.1.0"
+description = "Auditable, Git-native orchestration contracts for academic autoresearch"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+
+[project.scripts]
+researchctl = "researchops.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
