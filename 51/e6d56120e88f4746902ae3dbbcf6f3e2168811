@@ -1,0 +1,47 @@
+templates/RQ.md
+  s_7581b17a04c843::t_d89eef6eb31363 3-5
+  s_cc6a57ab6f1fb3::t_bcf162a63e2fff 1-2,6-43
+.agents/skills/autoresearch-ops/SKILL.md
+  s_7581b17a04c843::t_46b238a57168ac 3,12,19,25
+AGENTS.md
+  s_7581b17a04c843::t_c58b388094af2a 7,12,14
+CONTRIBUTING.md
+  s_7581b17a04c843::t_016950f672edbe 7
+README.md
+  s_7581b17a04c843::t_59c1e75a4950b1 5,7,9,21-28,31,33-35,53-58,66
+SESSION_PROMPTS.md
+  s_7581b17a04c843::t_61aa297154c343 8,23-28
+research/README.md
+  s_7581b17a04c843::t_bf0ef1dc8d71e8 9-17
+templates/topic/PROGRESS.md
+  s_7581b17a04c843::t_1d42b42367caf4 17,19
+templates/topic/experiments/INDEX.md
+  s_7581b17a04c843::t_16cdf00313a100 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "51e6d56120e88f4746902ae3dbbcf6f3e2168811",
+  "prompts": {},
+  "sessions": {
+    "s_7581b17a04c843": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24a92-92c2-77d3-b0cb-d4d92d3b8fdb",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "WannaBSteve <103111413+WannaBSteve@users.noreply.github.com>"
+    },
+    "s_cc6a57ab6f1fb3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20e7b-d322-7a13-aaa9-bed08d7996d3",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "WannaBSteve <103111413+WannaBSteve@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_d89eef6eb31363": 4
+  }
+}
