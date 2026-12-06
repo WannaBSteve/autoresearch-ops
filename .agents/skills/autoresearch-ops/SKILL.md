@@ -33,7 +33,7 @@ A topic may become `ready` only when:
 - supported/refuted claims point to recorded evidence;
 - completed experiments record command, seed, metrics, and existing artifacts;
 - an independent reviewer passes source traceability, reproducibility, statistical validity, and scope discipline;
-- no implementation content changed after the reviewed commit;
+- the immutable review receipt records the author SHA and complete reviewed-path manifest, and no covered content changed afterwards;
 - any external publication, submission, sensitive data, destructive step, or material compute spend remains behind a human approval gate.
 
 For role packets, ledger examples, phase transitions, and the PR review protocol, read [references/protocol.md](references/protocol.md).

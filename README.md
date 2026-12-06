@@ -41,6 +41,7 @@
   --slug my-topic \
   --reviewer reviewer-agent \
   --reviewed-commit "$(git rev-parse HEAD)" \
+  --reviewed-path src/path-touched-by-this-topic \
   --verdict pass \
   --checks source_traceability,reproducibility,statistical_validity,scope_discipline
 
@@ -48,7 +49,7 @@
 ./scripts/researchctl validate --slug my-topic
 ```
 
-`ready` 阶段会强制检查：所有已支持/已反驳主张都有证据，已完成实验有命令、种子、指标和真实产物，审查者不是课题 owner，四类审查均通过，且审查后的 Git 变更只允许是审查收据本身。
+`--reviewed-path` 可重复；默认冻结 `research/<slug>/`，课题若修改了共享源码或配置，必须把那些路径一并加入。把 `review.json` 和 `review -> ready` 的 `STATE.json` 作为同一个独立 commit（必须是作者 commit 的直接子提交），再运行最终验证。`ready` 阶段会强制检查：scoping 占位符已被替换，所有已支持/已反驳主张都有带定位信息的证据，已完成实验有命令、种子、指标和真实文件产物，审查者既不是课题 owner 也不是完成实验的作者，四类审查均通过，审查收据不可改写，且审查覆盖路径在固定 SHA 后没有实现变更。无 Git 仓库或伪造提交会 fail closed；其他课题与无关文档的后续提交不会让旧 review 失效。
 
 ## 推荐协作方式
 
@@ -80,7 +81,7 @@
 ## 测试
 
 ```bash
-python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m unittest discover -s tests -v
 ./scripts/researchctl validate
 ```
 

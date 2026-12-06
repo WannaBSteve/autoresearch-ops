@@ -63,7 +63,7 @@ flowchart LR
 
 ### Reviewer
 
-Reviewer 不能是课题 owner/作者。它检查来源追踪、复现性、统计有效性、范围纪律，并以阻塞 findings 或 pass receipt 结束。作者 commit 之后若出现实现变更，旧 review 自动失效。
+Reviewer 不能是课题 owner/作者。它检查来源追踪、复现性、统计有效性、范围纪律，并以阻塞 findings 或 pass receipt 结束。收据保存不可变的 40 位 commit SHA 与 reviewed path 清单；清单默认是 `research/<slug>/`，涉及共享源码时 reviewer 必须显式加入。覆盖路径在作者 commit 之后若出现实现变更，旧 review 自动失效；其他课题或无关文档可以继续演进。
 
 ## 同一课题如何直接讨论
 

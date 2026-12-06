@@ -22,7 +22,7 @@ Return:
       "id": "E1",
       "title": "...",
       "source_url": "https://...",
-      "source_type": "paper|official-doc|dataset|issue|post",
+      "source_type": "paper|dataset|documentation|repository|issue|post|web",
       "retrieved_at": "2026-12-06T00:00:00Z",
       "summary": "What the source establishes, without overstating it.",
       "locator": "section/page/issue comment",
@@ -55,11 +55,12 @@ When passing, run:
   --slug <slug> \
   --reviewer <independent-id> \
   --reviewed-commit <author-commit> \
+  --reviewed-path <shared-source-path-if-any> \
   --verdict pass \
   --checks source_traceability,reproducibility,statistical_validity,scope_discipline
 ```
 
-Commit only `research/<slug>/review.json` after the reviewed commit. The validator rejects unrelated post-review changes.
+Commit `research/<slug>/review.json` and the `review -> ready` phase transition together as the direct child of the reviewed author commit. That receipt commit must change exactly `review.json` and `STATE.json`; the receipt is immutable afterwards. The validator freezes the topic directory by default and any additional `--reviewed-path` values. It rejects tracked or untracked changes inside that manifest while allowing unrelated topics and documentation to evolve.
 
 ### Reproducer
 

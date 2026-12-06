@@ -20,6 +20,8 @@
 - [ ] Reproducibility checked in a clean worktree/container.
 - [ ] Statistical validity checked.
 - [ ] Scope discipline checked.
+- [ ] `reviewed_paths` includes every shared source/config path touched by this research cycle.
+- [ ] The receipt commit is a direct child of the reviewed author commit and changes only `review.json` plus `STATE.json`.
 - [ ] `./scripts/researchctl validate` passes.
 
 ## Human gate

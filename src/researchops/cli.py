@@ -59,6 +59,12 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--slug", required=True)
     review.add_argument("--reviewer", required=True)
     review.add_argument("--reviewed-commit", required=True)
+    review.add_argument(
+        "--reviewed-path",
+        action="append",
+        default=[],
+        help="additional repository-relative path covered by the review (repeatable; default: topic directory)",
+    )
     review.add_argument("--verdict", required=True, choices=("pass", "changes_requested"))
     review.add_argument("--checks", default="", help="comma-separated checks")
     review.add_argument("--finding", action="append", default=[])
@@ -87,7 +93,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(json.dumps(state, ensure_ascii=False, indent=2))
         elif args.command == "review":
             checks = [item.strip() for item in args.checks.split(",") if item.strip()]
-            path = write_review(root, args.slug, args.reviewer, args.reviewed_commit, args.verdict, checks, args.finding)
+            path = write_review(
+                root,
+                args.slug,
+                args.reviewer,
+                args.reviewed_commit,
+                args.verdict,
+                checks,
+                args.finding,
+                args.reviewed_path,
+            )
             print(f"wrote {path.relative_to(root)}")
         elif args.command == "validate":
             errors = validate_repository(root, args.slug)

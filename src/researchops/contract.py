@@ -21,6 +21,13 @@ REVIEW_CHECKS = (
     "statistical_validity",
     "scope_discipline",
 )
+COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
+SOURCE_TYPES = ("paper", "dataset", "documentation", "repository", "issue", "post", "web")
+BRIEF_PLACEHOLDERS = (
+    "Define the bounded scope before moving to `evidence`.",
+    "Document compute, time, data, safety, and publication constraints.",
+    "State observable acceptance criteria and the commands that verify them.",
+)
 KINDS = {
     "claim": "claims.jsonl",
     "evidence": "evidence.jsonl",
@@ -164,22 +171,39 @@ def write_review(
     verdict: str,
     checks: Sequence[str],
     findings: Sequence[str],
+    reviewed_paths: Sequence[str] = (),
 ) -> Path:
+    directory = topic_dir(root, slug)
+    if not directory.exists():
+        raise FileNotFoundError(f"unknown topic: {slug}")
     if verdict not in ("pass", "changes_requested"):
         raise ValueError("verdict must be pass or changes_requested")
     unknown = sorted(set(checks) - set(REVIEW_CHECKS))
     if unknown:
         raise ValueError(f"unknown review checks: {', '.join(unknown)}")
+    commit = reviewed_commit.strip()
+    resolved = subprocess.run(
+        ["git", "rev-parse", "--verify", f"{commit}^{{commit}}"],
+        cwd=str(root),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+        check=False,
+    )
+    if resolved.returncode != 0 or not COMMIT_PATTERN.fullmatch(resolved.stdout.strip()):
+        raise ValueError("reviewed_commit must resolve to an existing Git commit")
+    commit = resolved.stdout.strip()
     review = {
         "schema_version": SCHEMA_VERSION,
         "reviewer": reviewer.strip(),
-        "reviewed_commit": reviewed_commit.strip(),
+        "reviewed_commit": commit,
+        "reviewed_paths": _normalize_review_paths(root, directory, reviewed_paths),
         "verdict": verdict,
         "checks": {name: name in checks for name in REVIEW_CHECKS},
         "blocking_findings": [item.strip() for item in findings if item.strip()],
         "reviewed_at": utc_now(),
     }
-    path = topic_dir(root, slug) / "review.json"
+    path = directory / "review.json"
     _write_json_atomic(path, review)
     return path
 
@@ -206,6 +230,40 @@ def _valid_source_url(value: Any) -> bool:
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
+def _valid_iso_datetime(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None
+
+
+def _normalize_review_paths(root: Path, directory: Path, values: Sequence[str]) -> List[str]:
+    candidates = [str(directory.relative_to(root)), *values]
+    normalized: List[str] = []
+    for raw in candidates:
+        if not isinstance(raw, str) or not raw.strip() or Path(raw).is_absolute():
+            raise ValueError("reviewed paths must be non-empty repository-relative paths")
+        if raw.startswith(":") or any(ord(character) < 32 or ord(character) == 127 for character in raw):
+            raise ValueError("reviewed paths may not contain Git pathspec magic or control characters")
+        candidate = (root / raw).resolve()
+        try:
+            relative = candidate.relative_to(root.resolve()).as_posix()
+        except ValueError as exc:
+            raise ValueError(f"reviewed path escapes repository: {raw}") from exc
+        if relative == ".":
+            raise ValueError("reviewed path may not be the repository root")
+        if relative not in normalized:
+            normalized.append(relative)
+    return normalized
+
+
+def _path_in_scope(path: str, scopes: Sequence[str]) -> bool:
+    return any(path == scope or path.startswith(scope.rstrip("/") + "/") for scope in scopes)
+
+
 def _duplicates(records: Iterable[Dict[str, Any]]) -> List[str]:
     seen = set()
     duplicates = []
@@ -217,7 +275,12 @@ def _duplicates(records: Iterable[Dict[str, Any]]) -> List[str]:
     return duplicates
 
 
-def _git_review_errors(root: Path, directory: Path, reviewed_commit: str) -> List[str]:
+def _git_review_errors(
+    root: Path,
+    directory: Path,
+    reviewed_commit: str,
+    reviewed_paths: Sequence[str],
+) -> List[str]:
     try:
         inside = subprocess.run(
             ["git", "rev-parse", "--is-inside-work-tree"],
@@ -228,7 +291,7 @@ def _git_review_errors(root: Path, directory: Path, reviewed_commit: str) -> Lis
             check=False,
         )
         if inside.returncode != 0:
-            return []
+            return ["ready/closed topics require a Git worktree"]
         ancestor = subprocess.run(
             ["git", "merge-base", "--is-ancestor", reviewed_commit, "HEAD"],
             cwd=str(root),
@@ -238,8 +301,59 @@ def _git_review_errors(root: Path, directory: Path, reviewed_commit: str) -> Lis
         )
         if ancestor.returncode != 0:
             return ["reviewed_commit is not an ancestor of HEAD"]
+        allowed_review = str((directory / "review.json").relative_to(root))
+        allowed_state = str((directory / "STATE.json").relative_to(root))
+        receipt = subprocess.run(
+            ["git", "log", "-1", "--format=%H", "HEAD", "--", allowed_review],
+            cwd=str(root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        receipt_commit = receipt.stdout.strip()
+        if receipt.returncode != 0 or not COMMIT_PATTERN.fullmatch(receipt_commit):
+            return ["review receipt must be committed before ready/closed"]
+        parents = subprocess.run(
+            ["git", "rev-list", "--parents", "-n", "1", receipt_commit],
+            cwd=str(root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        lineage = parents.stdout.split()
+        if parents.returncode != 0 or len(lineage) != 2 or lineage[1] != reviewed_commit:
+            return ["review receipt commit must be a direct child of reviewed_commit"]
+        receipt_diff = subprocess.run(
+            ["git", "diff-tree", "--no-commit-id", "--name-only", "-r", receipt_commit],
+            cwd=str(root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        receipt_files = {line for line in receipt_diff.stdout.splitlines() if line.strip()}
+        if receipt_diff.returncode != 0 or receipt_files != {allowed_review, allowed_state}:
+            return ["review receipt commit must change exactly review.json and STATE.json"]
+        committed_review = subprocess.run(
+            ["git", "show", f"{receipt_commit}:{allowed_review}"],
+            cwd=str(root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        if committed_review.returncode != 0:
+            return ["unable to read committed review receipt"]
+        try:
+            current_review = (directory / "review.json").read_text(encoding="utf-8")
+        except OSError:
+            return ["unable to read current review receipt"]
+        if committed_review.stdout != current_review:
+            return ["review receipt changed after its commit"]
         diff = subprocess.run(
-            ["git", "diff", "--name-only", f"{reviewed_commit}..HEAD"],
+            ["git", "--literal-pathspecs", "diff", "--name-only", reviewed_commit, "--", *reviewed_paths],
             cwd=str(root),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -248,9 +362,22 @@ def _git_review_errors(root: Path, directory: Path, reviewed_commit: str) -> Lis
         )
         if diff.returncode != 0:
             return ["unable to compare reviewed_commit with HEAD"]
-        allowed_review = str((directory / "review.json").relative_to(root))
-        allowed_state = str((directory / "STATE.json").relative_to(root))
         changed = [line for line in diff.stdout.splitlines() if line.strip()]
+        untracked = subprocess.run(
+            ["git", "ls-files", "--others", "--exclude-standard"],
+            cwd=str(root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            check=False,
+        )
+        if untracked.returncode == 0:
+            changed.extend(
+                line
+                for line in untracked.stdout.splitlines()
+                if line.strip() and _path_in_scope(line, reviewed_paths)
+            )
+        changed = sorted(set(changed))
         unexpected = [path for path in changed if path not in (allowed_review, allowed_state)]
         if unexpected:
             return ["content changed after review: " + ", ".join(unexpected)]
@@ -275,8 +402,8 @@ def _git_review_errors(root: Path, directory: Path, reviewed_commit: str) -> Lis
                     return [f"STATE.json field changed after review: {key}"]
             if before.get("phase") != "review" or after.get("phase") not in ("ready", "closed"):
                 return ["post-review STATE.json may only transition review -> ready/closed"]
-    except OSError:
-        return []
+    except OSError as exc:
+        return [f"unable to verify reviewed Git state: {exc}"]
     return []
 
 
@@ -299,6 +426,11 @@ def validate_topic(root: Path, directory: Path) -> List[str]:
     phase = state.get("phase")
     if phase not in PHASES:
         errors.append(f"{state_path}: invalid phase {phase!r}")
+    if phase in PHASES[1:]:
+        brief = brief_path.read_text(encoding="utf-8") if brief_path.exists() else ""
+        remaining = [placeholder for placeholder in BRIEF_PLACEHOLDERS if placeholder in brief]
+        if remaining:
+            errors.append(f"{brief_path}: replace all scope, budget, and done-when placeholders before evidence")
 
     ledgers: Dict[str, List[Dict[str, Any]]] = {}
     for kind, filename in KINDS.items():
@@ -312,11 +444,14 @@ def validate_topic(root: Path, directory: Path) -> List[str]:
     evidence_ids = {record.get("id") for record in ledgers["evidence"] if record.get("id")}
     for index, evidence in enumerate(ledgers["evidence"], 1):
         context = f"{directory}/ledger/evidence.jsonl record {index}"
-        for name in ("id", "title", "source_type", "summary", "added_by"):
+        for name in ("id", "title", "source_type", "summary", "locator", "added_by"):
             _required_string(evidence, name, context, errors)
+        if evidence.get("source_type") not in SOURCE_TYPES:
+            errors.append(f"{context}: source_type must be one of: {', '.join(SOURCE_TYPES)}")
         if not _valid_source_url(evidence.get("source_url")):
             errors.append(f"{context}: source_url must be an http(s) URL")
-        _required_string(evidence, "retrieved_at", context, errors)
+        if not _valid_iso_datetime(evidence.get("retrieved_at")):
+            errors.append(f"{context}: retrieved_at must be an ISO-8601 datetime")
 
     for index, claim in enumerate(ledgers["claim"], 1):
         context = f"{directory}/ledger/claims.jsonl record {index}"
@@ -356,10 +491,21 @@ def validate_topic(root: Path, directory: Path) -> List[str]:
                 for relative in artifacts:
                     if not isinstance(relative, str) or Path(relative).is_absolute():
                         errors.append(f"{context}: artifact paths must be relative strings")
-                    elif not (directory / relative).exists():
-                        errors.append(f"{context}: missing artifact {relative}")
+                    else:
+                        candidate = (directory / relative).resolve()
+                        try:
+                            candidate.relative_to(directory.resolve())
+                        except ValueError:
+                            errors.append(f"{context}: artifact escapes topic directory: {relative}")
+                        else:
+                            if not candidate.exists():
+                                errors.append(f"{context}: missing artifact {relative}")
+                            elif not candidate.is_file():
+                                errors.append(f"{context}: artifact must be a file: {relative}")
 
     if phase in ("ready", "closed"):
+        if not ledgers["claim"]:
+            errors.append(f"{directory}: ready/closed topics require at least one claim")
         review_path = directory / "review.json"
         try:
             review = _read_json(review_path)
@@ -368,8 +514,14 @@ def validate_topic(root: Path, directory: Path) -> List[str]:
         else:
             _required_string(review, "reviewer", str(review_path), errors)
             _required_string(review, "reviewed_commit", str(review_path), errors)
-            if review.get("reviewer") == state.get("owner"):
-                errors.append(f"{review_path}: reviewer must differ from topic owner")
+            authors = {state.get("owner")}
+            authors.update(
+                record.get("owner")
+                for record in ledgers["experiment"]
+                if record.get("status") == "completed" and record.get("owner")
+            )
+            if review.get("reviewer") in authors:
+                errors.append(f"{review_path}: reviewer must differ from topic owner and completed-experiment authors")
             if review.get("verdict") != "pass":
                 errors.append(f"{review_path}: ready/closed topics require verdict=pass")
             checks = review.get("checks")
@@ -379,8 +531,26 @@ def validate_topic(root: Path, directory: Path) -> List[str]:
             if not isinstance(findings, list) or findings:
                 errors.append(f"{review_path}: blocking_findings must be an empty list")
             reviewed_commit = review.get("reviewed_commit")
+            reviewed_paths = review.get("reviewed_paths")
+            if not isinstance(reviewed_paths, list) or not reviewed_paths or not all(
+                isinstance(path, str) and path for path in reviewed_paths
+            ):
+                errors.append(f"{review_path}: reviewed_paths must be a non-empty list of repository-relative paths")
+                reviewed_paths = []
+            else:
+                try:
+                    normalized_paths = _normalize_review_paths(root, directory, reviewed_paths)
+                except ValueError as exc:
+                    errors.append(f"{review_path}: {exc}")
+                    reviewed_paths = []
+                else:
+                    if normalized_paths != reviewed_paths:
+                        errors.append(f"{review_path}: reviewed_paths must be normalized and unique")
             if isinstance(reviewed_commit, str) and reviewed_commit.strip():
-                errors.extend(_git_review_errors(root, directory, reviewed_commit))
+                if not COMMIT_PATTERN.fullmatch(reviewed_commit):
+                    errors.append(f"{review_path}: reviewed_commit must be a full 40-character SHA")
+                elif reviewed_paths:
+                    errors.extend(_git_review_errors(root, directory, reviewed_commit, reviewed_paths))
         unresolved = [record.get("id", "<unknown>") for record in ledgers["claim"] if record.get("status") == "proposed"]
         if unresolved:
             errors.append(f"{directory}: ready/closed topics have proposed claims: {', '.join(unresolved)}")
