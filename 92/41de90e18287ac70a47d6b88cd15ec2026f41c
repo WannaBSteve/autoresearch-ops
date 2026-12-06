@@ -1,0 +1,37 @@
+.agents/skills/autoresearch-ops/SKILL.md
+  s_cc6a57ab6f1fb3::t_803a45713dd8de 1-39
+.agents/skills/autoresearch-ops/references/protocol.md
+  s_cc6a57ab6f1fb3::t_28430b306d3d1e 1-92
+.github/ISSUE_TEMPLATE/research-cycle.yml
+  s_cc6a57ab6f1fb3::t_130ef4918e7a0e 1-53
+.github/PULL_REQUEST_TEMPLATE.md
+  s_cc6a57ab6f1fb3::t_592d2a55c8e57a 1-27
+.github/workflows/research-gate.yml
+  s_cc6a57ab6f1fb3::t_278ef16ea27597 1-26
+scripts/researchctl
+  s_7581b17a04c843::t_14c95e22a25a0d 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9241de90e18287ac70a47d6b88cd15ec2026f41c",
+  "prompts": {},
+  "sessions": {
+    "s_7581b17a04c843": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24a92-92c2-77d3-b0cb-d4d92d3b8fdb",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Errrin <wyreve@bupt.edu.cn>"
+    },
+    "s_cc6a57ab6f1fb3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20e7b-d322-7a13-aaa9-bed08d7996d3",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Errrin <wyreve@bupt.edu.cn>"
+    }
+  }
+}
