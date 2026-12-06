@@ -1,0 +1,39 @@
+AGENTS.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 7,12,14
+templates/RQ.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 1-43
+README.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 5,7,9,21-28,31,33-35,53-58,66
+templates/topic/PROGRESS.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 17,19
+.agents/skills/autoresearch-ops/SKILL.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 3,12,19,25
+SESSION_PROMPTS.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 8,23-26
+  s_7581b17a04c843::t_557487df706370 27-28
+research/README.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 9-17
+templates/topic/experiments/INDEX.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 1-9
+CONTRIBUTING.md
+  s_7581b17a04c843::t_06d3fbc524c9dc 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "257a30d71fddec000d280794d5f80307ec7a0380",
+  "prompts": {},
+  "sessions": {
+    "s_7581b17a04c843": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24a92-92c2-77d3-b0cb-d4d92d3b8fdb",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "WannaBSteve <103111413+WannaBSteve@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_06d3fbc524c9dc": 4
+  }
+}
