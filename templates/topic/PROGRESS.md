@@ -14,9 +14,9 @@ The shortest honest summary of what we currently think. This is expected to chan
 
 - Evidence, observations, links and results that currently matter.
 
-## What we tried
+## Experimental implications
 
-- Experiments, implementations or approaches, including useful failures.
+- Short conclusions that affect the current view, with links to the relevant `experiments/RQ-*.md` file. Keep methods and run-level data there, not here.
 
 ## Where we may be wrong
 

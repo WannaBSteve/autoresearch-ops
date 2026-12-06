@@ -5,7 +5,7 @@ Replace `<topic>` with the folder name under `research/`.
 ## Main / lead session
 
 ```text
-Read AGENTS.md, research/<topic>/PROGRESS.md and DISCUSSION.md. Continue as the lead agent. First identify the assumption or path dependency most likely to trap us and what would change our mind. Synthesize useful outside views, update PROGRESS.md, complete the next most informative step, then commit and push the result.
+Read AGENTS.md, research/<topic>/PROGRESS.md and DISCUSSION.md. Continue as the lead agent. First identify the assumption or path dependency most likely to trap us and what would change our mind. When an experiment matters, read experiments/INDEX.md and the relevant RQ file. Synthesize useful outside views, update PROGRESS.md with conclusions rather than run-level detail, complete the next most informative step, then commit and push the result.
 ```
 
 ## Claude / Gemini / independent challenger
@@ -18,6 +18,12 @@ Read AGENTS.md, research/<topic>/PROGRESS.md and DISCUSSION.md. Act as an indepe
 
 ```text
 Read AGENTS.md and research/<topic>/. Explore any direction that could materially change the project, even if it departs from the current plan. Make the idea concrete with evidence, a test or a decision criterion, then append it to DISCUSSION.md. Avoid repeating points already recorded.
+```
+
+## RQ experiment session
+
+```text
+Read AGENTS.md, research/<topic>/PROGRESS.md, experiments/INDEX.md and experiments/RQ-xxx.md. Work as the experimenter for this RQ. Check that the design and decision rule are explicit, run the next most informative test, append one row per run to the Runs table, link artifacts and update INDEX.md. Keep methods, parameters and raw results out of PROGRESS.md. If the result changes the overall view, add only a concise implication and RQ link there. Commit and push.
 ```
 
 ## Periodic synthesis
