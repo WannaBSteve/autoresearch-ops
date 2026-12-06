@@ -1,3 +1,9 @@
 # Research topics
 
-Run `./scripts/researchctl init ...` to create a topic directory. Each topic keeps a human-readable brief, a small state machine, append-only evidence/claim/experiment ledgers, experiment artifacts, and an independent review receipt.
+Create a topic with:
+
+```bash
+cp -R templates/topic research/my-topic
+```
+
+Keep `PROGRESS.md` as the current shared understanding. Append outside perspectives to `DISCUSSION.md`. Add any code, notes or artifacts that are actually useful; no other structure is required.

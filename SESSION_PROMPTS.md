@@ -1,0 +1,27 @@
+# Session prompts
+
+Replace `<topic>` with the folder name under `research/`.
+
+## Main / lead session
+
+```text
+Read AGENTS.md, research/<topic>/PROGRESS.md and DISCUSSION.md. Continue as the lead agent. First identify the assumption or path dependency most likely to trap us and what would change our mind. Synthesize useful outside views, update PROGRESS.md, complete the next most informative step, then commit and push the result.
+```
+
+## Claude / Gemini / independent challenger
+
+```text
+Read AGENTS.md, research/<topic>/PROGRESS.md and DISCUSSION.md. Act as an independent challenger, not a continuation agent. Try to falsify the current view; look for counterevidence, alternative explanations, missing variables and cheaper tests. Append a dated section signed with your model name to DISCUSSION.md. Do not rewrite PROGRESS.md unless explicitly asked. Commit to a branch/PR if you can; otherwise return the exact Markdown to append.
+```
+
+## Free exploration
+
+```text
+Read AGENTS.md and research/<topic>/. Explore any direction that could materially change the project, even if it departs from the current plan. Make the idea concrete with evidence, a test or a decision criterion, then append it to DISCUSSION.md. Avoid repeating points already recorded.
+```
+
+## Periodic synthesis
+
+```text
+Read the full PROGRESS.md and all new DISCUSSION.md entries for research/<topic>. Decide which contributions to accept, reject or park and explain why. Rewrite PROGRESS.md into a concise current state, keeping uncertainty and the strongest competing explanation visible. Commit and push.
+```

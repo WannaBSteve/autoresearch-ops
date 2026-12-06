@@ -1,53 +1,26 @@
-name: Research cycle
-description: Open a bounded, falsifiable autoresearch cycle
-title: "[research] "
-labels: [research]
+name: Research discussion
+description: Ask for another perspective on an active topic
+title: "[discussion] "
 body:
   - type: markdown
     attributes:
       value: |
-        The Issue is the discussion thread. The repository ledgers and experiment artifacts are the durable system of record.
+        Issues are an optional conversation surface. Durable conclusions should be reflected in the topic's PROGRESS.md.
   - type: input
+    id: topic
+    attributes:
+      label: Topic path
+      placeholder: research/my-topic
+    validations:
+      required: true
+  - type: textarea
     id: question
     attributes:
-      label: Research question
-      description: Phrase it so that evidence or an experiment could falsify it.
+      label: What perspective or challenge do you want?
     validations:
       required: true
   - type: textarea
-    id: scope
+    id: context
     attributes:
-      label: Scope and non-goals
-    validations:
-      required: true
-  - type: textarea
-    id: acceptance
-    attributes:
-      label: Done when
-      description: List observable acceptance criteria and validation commands.
-    validations:
-      required: true
-  - type: textarea
-    id: budget
-    attributes:
-      label: Budget and constraints
-      description: Include time, compute, data, safety, and publication limits.
-    validations:
-      required: true
-  - type: dropdown
-    id: parallelism
-    attributes:
-      label: Parallelizable work
-      options:
-        - Independent literature/evidence scouting
-        - Independent baseline or implementation branches
-        - Sequential work only
-    validations:
-      required: true
-  - type: checkboxes
-    id: gates
-    attributes:
-      label: Required gates
-      options:
-        - label: A human will approve external publication, submission, sensitive-data use, destructive actions, and material compute spend.
-          required: true
+      label: Optional context
+      description: Link the relevant progress section, evidence or experiment.

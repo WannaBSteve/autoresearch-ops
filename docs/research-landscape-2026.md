@@ -4,14 +4,15 @@
 
 ## 最终选择
 
-我们采用“Codex/Agents 运行时 + Git 原生研究合同 + 专业组件”的组合，而不是把整个科研生命周期押在一个角色扮演框架上：
+最终采用最小共享记忆，而不是再造一个多 Agent 控制平台：每个课题只有可随时改写的 `PROGRESS.md` 和按时间追加的 `DISCUSSION.md`。Codex、Claude、Gemini 或人类都读取同一进展；主 Agent 负责综合，其他参与者自由挑战假设、提出替代解释或新实验。
 
-1. 交互式本地工作默认使用 Codex 主代理、短期 subagent、Git worktree 和 GitHub PR。
-2. 需要程序化长期运行时，优先 OpenAI Agents SDK/Agents API；它提供 session、handoff、guardrail、human-in-the-loop 和 tracing，但科研事实层仍保存在仓库。
-3. 需要跨供应商、复杂 DAG、持久 checkpoint/interrupt 时选择 LangGraph。
-4. 文献证据可接 PaperQA2；通用网络深研可接 GPT Researcher/STORM，但它们是“证据获取组件”，不是合并权限中心。
-5. 指标可自动计算的窄实验采用 Karpathy `autoresearch` 的固定时间/固定指标/单文件可回滚模式。
-6. AI Scientist v2 和 Agent Laboratory 作为实验性参考实现，不作为基础控制面。
+GitHub 只负责跨 session 保存和同步。Issue、branch 和 PR 都是可选协作面，不是进入研究的门槛。只有在真实需求出现后才逐层增加工具：
+
+1. 需要程序化长期运行、tracing 或远程 sandbox 时，再接 OpenAI Agents SDK/Agents API。
+2. 需要跨供应商复杂 DAG 和 checkpoint/interrupt 时，再选择 LangGraph。
+3. 需要科学文献检索时接 PaperQA2；网络深研可接 GPT Researcher/STORM。
+4. 有快速客观指标的窄实验可采用 Karpathy `autoresearch` 的固定预算与保留/回滚模式。
+5. AI Scientist v2、Agent Laboratory 和 OpenHands 作为可选实验或实现 Agent，不成为日常讨论的控制面。
 
 ## 关键候选
 
@@ -81,4 +82,4 @@
 
 ## 可替换边界
 
-本仓库刻意把科研协议和代理运行时分离。未来可以把 Codex 换成 Agents SDK、LangGraph、OpenHands 或其他执行器，只要保持以下接口：输入是固定 brief/commit/权限；输出是 evidence packet、实现 commit、复现报告或 review receipt；状态转换只由 lead 和确定性 validator 完成。
+本仓库刻意把共享记忆与 Agent 运行时分离。未来可以把 Codex 换成 Claude、Gemini、Agents SDK、LangGraph、OpenHands 或其他执行器：参与者读取 `PROGRESS.md`，把外部视角写入 `DISCUSSION.md`，主 Agent 再把真正改变判断的信息综合回进展。需要更严格的证据、复现或审查时，可以针对具体课题增加，而不把所有课题预先工程化。

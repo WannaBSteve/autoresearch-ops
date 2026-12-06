@@ -1,39 +1,26 @@
 ---
 name: autoresearch-ops
-description: Run or continue an auditable academic autoresearch cycle with Git-backed evidence, isolated implementation, independent review, and reproducibility gates. Use for research questions that require literature, experiments, code, or multiple agents; skip for a quick factual lookup.
+description: Continue an open-ended research topic through shared PROGRESS.md and DISCUSSION.md files, including inviting other models to challenge assumptions and add alternative views. Use for multi-session or multi-agent research; skip for one-off factual questions.
 ---
 
 # Autoresearch Ops
 
-Treat the repository as durable research memory and chat as an ephemeral coordination channel.
+Use the repository as durable memory and keep participation flexible.
 
-## Start or resume
+## Resume
 
-1. Inspect `research/<slug>/STATE.json`, `BRIEF.md`, the three ledgers, open PR/Issue context, and the latest review receipt.
-2. If no topic exists, initialize one with `./scripts/researchctl init`. Freeze a falsifiable question, non-goals, budgets, and observable completion criteria before implementation.
-3. Select the smallest next action that can change the topic state. Do not create a multi-agent crew for a sequential task.
+Read `research/<topic>/PROGRESS.md` and the newest entries in `DISCUSSION.md`. Before continuing, state which assumption or path dependency is most likely to be wrong and what observation would change the direction.
 
-## Delegate
+## Choose a mode
 
-Delegate only bounded, independently verifiable work.
+- **Lead:** synthesize useful contributions, do the next informative piece of work, and update `PROGRESS.md` with the current best view, uncertainty and next actions.
+- **Challenger:** do not inherit the current plan by default. Look for counterevidence, alternative explanations, hidden assumptions and cheaper tests. Append a dated, signed contribution to `DISCUSSION.md` without rewriting progress.
+- **Explorer:** follow a promising tangent when it could materially change the topic. Record it in discussion; the lead may adopt or park it later.
 
-- Evidence scouts are read-only and return source URLs, locators, summaries, uncertainty, and proposed claim links.
-- Implementers use separate Git branches/worktrees and own a bounded hypothesis or experiment.
-- Reviewers read the diff, evidence ledger, experiment receipts, and artifacts. They report findings or write the review receipt; they do not silently repair the author branch.
-- Reproducers use a clean worktree/container and rerun the recorded command.
+Roles are temporary and may change between sessions. Multiple agents may comment freely; avoid simultaneous edits to the same file by using separate branches or by returning text for the lead to integrate.
 
-Never let two agents edit the same mutable artifact concurrently. The lead owns `STATE.json`, selects evidence for the ledger, integrates branches, and decides whether to advance a phase.
+## Keep it useful
 
-## Record and gate
+Prefer links, concrete observations, runnable experiments and explicit uncertainty. Do not create ledgers, state machines or review ceremony unless the topic genuinely needs them. If a new result changes the current view, update `PROGRESS.md`; if it does not, avoid repeating the previous session.
 
-Use append-only ledger records for evidence, claims, and experiments. Run `./scripts/researchctl validate --slug <slug>` before handoff and before a readiness claim.
-
-A topic may become `ready` only when:
-
-- supported/refuted claims point to recorded evidence;
-- completed experiments record command, seed, metrics, and existing artifacts;
-- an independent reviewer passes source traceability, reproducibility, statistical validity, and scope discipline;
-- the immutable review receipt records the author SHA and complete reviewed-path manifest, and no covered content changed afterwards;
-- any external publication, submission, sensitive data, destructive step, or material compute spend remains behind a human approval gate.
-
-For role packets, ledger examples, phase transitions, and the PR review protocol, read [references/protocol.md](references/protocol.md).
+External publication, submission, sensitive data, secrets, destructive actions and material compute spend remain human decisions.

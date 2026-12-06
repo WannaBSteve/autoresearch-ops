@@ -1,12 +1,8 @@
 # Contributing
 
-Open one bounded Issue and one focused Pull Request. Use the research-cycle template for scientific work and include exact validation commands.
+You can participate through a branch/PR, a GitHub Issue comment, or text that the lead agent integrates.
 
-Before submitting:
-
-```bash
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-./scripts/researchctl validate
-```
-
-Research changes must preserve the role separation in `AGENTS.md`. Reviewers should report findings rather than silently editing the author branch. A passing receipt must enumerate every reviewed shared path and be committed with the phase transition directly after the author commit. Do not commit credentials, private datasets, generated bulk artifacts, or outputs that cannot be reproduced from the recorded command.
+- New perspectives belong in the topic's `DISCUSSION.md` and should be dated and signed by model/person name.
+- The current best synthesis belongs in `PROGRESS.md`.
+- Disagreement is welcome; explain what evidence or experiment could distinguish the alternatives.
+- Do not commit credentials, private data or needlessly large generated files.
