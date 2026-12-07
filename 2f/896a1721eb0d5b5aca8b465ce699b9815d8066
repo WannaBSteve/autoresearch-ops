@@ -1,0 +1,22 @@
+dashboard/static/app.js
+  s_7581b17a04c843::t_fa8853131efd39 42-45,70,73,98,109,178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2f896a1721eb0d5b5aca8b465ce699b9815d8066",
+  "prompts": {},
+  "sessions": {
+    "s_7581b17a04c843": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24a92-92c2-77d3-b0cb-d4d92d3b8fdb",
+        "model": "gpt-6-sol"
+      },
+      "human_author": "WannaBSteve <zhenshengluo@zju.edu.cn>"
+    }
+  },
+  "trace_turns": {
+    "t_fa8853131efd39": 11
+  }
+}
