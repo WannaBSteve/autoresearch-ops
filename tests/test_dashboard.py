@@ -60,13 +60,19 @@ class DashboardStateTests(unittest.TestCase):
                  "gpus": [{"index": 0, "used_mib": 81920, "total_mib": 98304, "util_percent": 75}]}
         result = subprocess.CompletedProcess(args=["ssh"], returncode=0,
                                              stdout=json.dumps(probe), stderr="")
-        with patch.object(ops.subprocess, "run", return_value=result) as mocked:
+        evidence = {"study": {"id": "nirvana", "prefix": "cycle-1",
+                              "dataset": {"rows": 1696}, "trace_index": [{"id": "cycle-1-example-1"}]},
+                    "traces": [{"id": "cycle-1-example-1", "nodes": [{"id": 1, "output": "look"}]}]}
+        with patch.object(ops.subprocess, "run", return_value=result) as mocked, \
+             patch.object(ops, "fetch_research", return_value=evidence):
             record = ops.observe_nirvana(self.state, "example-host", "/repo", "runs", "cycle-1")
         self.assertEqual(record["status"], "running")
         self.assertEqual(record["model"], "student")
         self.assertEqual(record["preset"], "queue-v1")
         self.assertEqual(record["progress"]["groups_count"], 211)
         self.assertEqual(ops.snapshot(self.state)["resources"][0]["gpus"][0]["util_percent"], 75)
+        self.assertEqual(ops.snapshot(self.state)["studies"][0]["dataset"]["rows"], 1696)
+        self.assertEqual(ops.read_records(self.state, "traces")[0][0]["nodes"][0]["output"], "look")
         self.assertIn("BatchMode=yes", mocked.call_args.args[0])
 
     def test_unreachable_probe_preserves_previous_run(self):
@@ -77,6 +83,12 @@ class DashboardStateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 ops.observe_nirvana(self.state, "example-host", "/repo", "runs", "cycle-1")
         self.assertEqual(ops.snapshot(self.state)["runs"][0]["status"], "running")
+        self.assertEqual(ops.snapshot(self.state)["sources"][0]["status"], "unreachable")
+
+    def test_probe_timeout_marks_source_unreachable(self):
+        with patch.object(ops.subprocess, "run", side_effect=subprocess.TimeoutExpired("ssh", 25)):
+            with self.assertRaises(RuntimeError):
+                ops.observe_nirvana(self.state, "example-host", "/repo", "runs", "cycle-1")
         self.assertEqual(ops.snapshot(self.state)["sources"][0]["status"], "unreachable")
 
     def test_removed_stage_preserves_prior_record(self):

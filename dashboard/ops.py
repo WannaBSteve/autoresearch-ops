@@ -16,6 +16,11 @@ import shlex
 import subprocess
 import threading
 
+try:
+    from .nirvana_research import fetch_research
+except ImportError:  # direct `python dashboard/ops.py`
+    from nirvana_research import fetch_research
+
 
 SCHEMA_VERSION = 1
 IDENTIFIER = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$")
@@ -37,7 +42,7 @@ def safe_id(value: str) -> str:
 
 
 def write_record(state_dir: Path, kind: str, record: dict) -> None:
-    if kind not in {"runs", "agents", "resources", "sources"}:
+    if kind not in {"runs", "agents", "resources", "sources", "studies", "traces"}:
         raise ValueError("unknown record kind")
     identifier = safe_id(record["id"])
     directory = state_dir / kind
@@ -77,7 +82,7 @@ def read_records(state_dir: Path, kind: str) -> tuple[list[dict], list[str]]:
 def snapshot(state_dir: Path) -> dict:
     result = {"schema_version": SCHEMA_VERSION, "generated_at": now()}
     errors: list[str] = []
-    for kind in ("runs", "agents", "resources", "sources"):
+    for kind in ("runs", "agents", "resources", "sources", "studies"):
         result[kind], problems = read_records(state_dir, kind)
         errors.extend(problems)
     result["errors"] = errors
@@ -203,9 +208,14 @@ def observe_nirvana(state_dir: Path, ssh_alias: str, repo: str, run_dir: str,
         raise ValueError("remote Python must be an absolute executable path")
     remote_command = " ".join(shlex.quote(part) for part in
                               (remote_python, "-c", REMOTE_PROBE, repo, run_dir, prefix))
-    completed = subprocess.run(
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=7", ssh_alias,
-         remote_command], capture_output=True, text=True, timeout=25, check=False)
+    try:
+        completed = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=7", ssh_alias,
+             remote_command], capture_output=True, text=True, timeout=25, check=False)
+    except subprocess.TimeoutExpired as exc:
+        write_record(state_dir, "sources", {"id": "nirvana", "status": "unreachable",
+                     "observed_at": now(), "error": "SSH probe timed out after 25 seconds"})
+        raise RuntimeError("Nirvana SSH probe timed out") from exc
     observed_at = now()
     if completed.returncode or not completed.stdout.strip():
         error = (completed.stderr or completed.stdout).strip()[-1000:]
@@ -246,7 +256,32 @@ def observe_nirvana(state_dir: Path, ssh_alias: str, repo: str, run_dir: str,
                  "samples": samples})
     write_record(state_dir, "sources", {"id": "nirvana", "status": "connected",
                  "observed_at": observed_at, "error": ""})
+    try:
+        evidence = fetch_research(ssh_alias, remote_python, repo, run_dir, actual_prefix)
+        study = evidence["study"]
+        study["observed_at"] = observed_at
+        write_record(state_dir, "studies", study)
+        for trace in evidence["traces"]:
+            trace["observed_at"] = observed_at
+            write_record(state_dir, "traces", trace)
+    except (RuntimeError, OSError, ValueError, KeyError, json.JSONDecodeError,
+            subprocess.TimeoutExpired) as exc:
+        # Operational status remains valid even when richer artifacts are unavailable.
+        print(f"Nirvana research evidence unavailable: {exc}", flush=True)
     return run
+
+
+def watch_nirvana(state_dir: Path, config: dict[str, str], poll_seconds: int) -> None:
+    while True:
+        try:
+            run = observe_nirvana(state_dir, config["ssh_alias"], config["repo"],
+                                  config["run_dir"], config["prefix"],
+                                  task_id=config["task_id"],
+                                  remote_python=config["remote_python"])
+            print(f"Nirvana observer: {run['id']} {run['status']} ({run['stage']})", flush=True)
+        except (RuntimeError, OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"Nirvana observer: {exc}", flush=True)
+        threading.Event().wait(poll_seconds)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -260,6 +295,20 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/snapshot":
             body = json.dumps(snapshot(self.state_dir), ensure_ascii=False).encode("utf-8")
             mime = "application/json; charset=utf-8"
+        elif route.startswith("/api/trace/"):
+            identifier = route.removeprefix("/api/trace/")
+            try:
+                safe_id(identifier)
+                records, errors = read_records(self.state_dir, "traces")
+                trace = next((item for item in records if item["id"] == identifier), None)
+                if trace is None or errors:
+                    self.send_error(404)
+                    return
+                body = json.dumps(trace, ensure_ascii=False).encode("utf-8")
+                mime = "application/json; charset=utf-8"
+            except ValueError:
+                self.send_error(404)
+                return
         else:
             files = {"/": ("index.html", "text/html; charset=utf-8"),
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -292,6 +341,8 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8765)
     serve.add_argument("--watch-nirvana", action="store_true")
     serve.add_argument("--poll-seconds", type=int, default=30)
+    watch = sub.add_parser("watch-nirvana", help="collect Nirvana status on the host for a Dockerized viewer")
+    watch.add_argument("--poll-seconds", type=int, default=30)
     for name in ("observe-nirvana",):
         probe = sub.add_parser(name, help="read an existing Nirvana run over SSH")
         probe.add_argument("--ssh-alias", required=True)
@@ -368,6 +419,17 @@ def main() -> None:
         run = observe_nirvana(state_dir, args.ssh_alias, args.repo, args.run_dir,
                               args.prefix, args.task_id, args.remote_python)
         print(json.dumps({key: run[key] for key in ("id", "status", "stage", "observed_at")}, ensure_ascii=False))
+    elif args.command == "watch-nirvana":
+        if args.poll_seconds < 10:
+            parser.error("poll interval must be at least 10 seconds")
+        try:
+            config = nirvana_watch_config(state_dir)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            parser.error(str(exc))
+        try:
+            watch_nirvana(state_dir, config, args.poll_seconds)
+        except KeyboardInterrupt:
+            pass
     elif args.command == "serve":
         if args.port < 1 or args.port > 65535:
             parser.error("port must be 1-65535")
@@ -381,17 +443,8 @@ def main() -> None:
                 config = nirvana_watch_config(state_dir)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 parser.error(str(exc))
-            def poll() -> None:
-                while True:
-                    try:
-                        observe_nirvana(state_dir, config["ssh_alias"], config["repo"],
-                                        config["run_dir"], config["prefix"],
-                                        task_id=config["task_id"],
-                                        remote_python=config["remote_python"])
-                    except (RuntimeError, OSError, ValueError, json.JSONDecodeError) as exc:
-                        print(f"Nirvana observer: {exc}")
-                    threading.Event().wait(args.poll_seconds)
-            threading.Thread(target=poll, daemon=True).start()
+            threading.Thread(target=watch_nirvana, args=(state_dir, config, args.poll_seconds),
+                             daemon=True).start()
         server = ThreadingHTTPServer((args.bind, args.port), Handler)
         print(f"Local dashboard: http://127.0.0.1:{args.port}/", flush=True)
         try:

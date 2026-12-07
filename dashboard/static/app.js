@@ -1,234 +1,180 @@
 "use strict";
 
-let latest = {runs: [], agents: [], resources: [], sources: [], errors: []};
-let selectedRun = null;
-const labels = {planned: "待运行", running: "运行中", succeeded: "已完成", failed: "失败", cancelled: "已取消", unknown: "未知", active: "活跃", idle: "空闲", blocked: "受阻", done: "完成", stale: "已过期"};
 const $ = (id) => document.getElementById(id);
-
-function node(tag, className = "", content = "") {
-  const item = document.createElement(tag);
-  if (className) item.className = className;
-  item.textContent = content == null ? "" : String(content);
-  return item;
+let current = {runs: [], agents: [], resources: [], sources: [], studies: []};
+let selectedTrace = "";
+let trace = null;
+let selectedStage = 0;
+let selectedTab = ["results", "data", "flow", "rollouts"].includes(new URLSearchParams(location.search).get("tab")) ? new URLSearchParams(location.search).get("tab") : "results";
+const familyNames = {
+  look_at_obj_in_light: "寻找并照亮物体", pick_and_place_simple: "取放物体",
+  pick_clean_then_place_in_recep: "清洗后放置", pick_cool_then_place_in_recep: "冷却后放置",
+  pick_heat_then_place_in_recep: "加热后放置", pick_two_obj_and_place: "双物体放置"
+};
+const originNames = {public_context_teacher:"教师候选",factual_policy:"原始策略",current_policy_sample:"当前策略采样",public_menu_exploration:"环境菜单探索"};
+const classNames = {public_dominance:"公开证据更优",public_exact:"精确见证"};
+const stages = [
+  {title:"当前策略出发", short:"跑原始任务，找真实失败", input:"当前学生策略 + ALFWorld 任务", output:"原始 rollout 与失败轨迹", key:"source_rollouts"},
+  {title:"定位卡点", short:"沿公开子目标找阻塞决策", input:"失败轨迹 + 公开里程碑", output:"待比较的决策状态", key:"groups"},
+  {title:"提出替代动作", short:"教师仅看公开上下文", input:"学生原动作 + 环境反馈", output:"可执行候选动作", key:"teacher"},
+  {title:"同状态反事实执行", short:"替代后交还同一冻结学生", input:"相同前缀 + 候选动作", output:"候选/原始分支的实际后果", key:"branch_episodes"},
+  {title:"筛选训练数据", short:"只有有因果见证才入正例", input:"分支后果 + 公开等价审计", output:"纠正样本 + 成功轨迹回放", key:"rows"},
+  {title:"更新并回测", short:"训练后完整 Valid-Seen 选择", input:"训练样本 + 当前策略", output:"新策略、曲线与评测结果", key:"training"}
+];
+function el(tag, className = "", value = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value !== undefined && value !== null) node.textContent = String(value);
+  return node;
 }
-
-function when(value) {
-  if (!value) return "未记录";
-  const time = typeof value === "number" ? value * 1000 : Date.parse(value);
+function put(id, ...children) { $(id).replaceChildren(...children); }
+function fmt(n) { return Number.isFinite(Number(n)) ? Number(n).toLocaleString("zh-CN") : "—"; }
+function age(value) {
+  const time = Date.parse(value || "");
   if (!Number.isFinite(time)) return "时间未知";
-  const seconds = Math.max(0, Math.round((Date.now() - time) / 1000));
-  if (seconds < 60) return `${seconds} 秒前`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} 分钟前`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} 小时前`;
-  return new Date(time).toLocaleString("zh-CN");
+  const diff = Math.max(0, Math.floor((Date.now()-time)/1000));
+  return diff < 60 ? `${diff} 秒前` : diff < 3600 ? `${Math.floor(diff/60)} 分钟前` : `${Math.floor(diff/3600)} 小时前`;
 }
-
-function stale(record) {
-  const time = Date.parse(record.observed_at || "");
-  return Number.isFinite(time) && Date.now() - time > 120000;
-}
-
-function displayStatus(record) {
-  if (stale(record) && ["running", "active"].includes(record.status)) return "stale";
-  return record.status || "unknown";
-}
-
-function badge(status) {
-  return node("span", `badge ${status}`, labels[status] || status);
-}
-
-function inProject(record) {
-  const project = $("project-filter").value;
-  return !project || record.project === project;
-}
-
-function scopedAgents() { return (latest.agents || []).filter(inProject); }
-
-function renderSummary() {
-  const runs = (latest.runs || []).filter(inProject);
-  const values = [
-    ["运行中", runs.filter((r) => displayStatus(r) === "running").length, "running"],
-    ["已完成", runs.filter((r) => r.status === "succeeded").length, "succeeded"],
-    ["失败", runs.filter((r) => r.status === "failed").length, "failed"],
-    ["待运行", runs.filter((r) => r.status === "planned").length, "planned"],
-    ["需要决策", scopedAgents().filter((a) => a.decision).length, "decision"],
-  ];
-  $("summary").replaceChildren(...values.map(([name, count, type]) => {
-    const box = node("div", `metric ${type}`);
-    box.append(node("strong", "", count), node("span", "", name));
-    return box;
-  }));
-}
-
-function sortedRuns() {
-  return [...(latest.runs || [])].filter(inProject).sort((a, b) => Date.parse(b.observed_at || 0) - Date.parse(a.observed_at || 0));
-}
-
-function renderMatrix() {
-  const runs = sortedRuns();
-  const benches = [...new Set(runs.map((r) => r.benchmark || "未分类"))].sort();
-  const rows = [...new Set(runs.map((r) => `${r.model || "未记录"}\u0000${r.preset || "默认"}`))].sort();
-  const heading = node("tr");
-  heading.append(node("th", "", "模型 / 配置"), ...benches.map((bench) => node("th", "", bench)));
-  $("matrix-head").replaceChildren(heading);
-  if (!rows.length) {
-    const cell = node("td", "empty", "暂无运行记录。先用 record-run 写入计划组合，或连接 Nirvana 只读探针。");
-    cell.colSpan = 2;
-    const line = node("tr"); line.append(cell);
-    $("matrix-body").replaceChildren(line);
-    return;
-  }
-  $("matrix-body").replaceChildren(...rows.map((key) => {
-    const [model, preset] = key.split("\u0000");
-    const line = node("tr");
-    const title = node("td", "matrix-label");
-    title.append(node("strong", "", model), node("small", "", preset));
-    line.append(title);
-    for (const bench of benches) {
-      const cell = node("td");
-      const run = runs.find((item) => (item.model || "未记录") === model && (item.preset || "默认") === preset && (item.benchmark || "未分类") === bench);
-      if (run) {
-        const status = displayStatus(run);
-        const button = node("button", `matrix-cell has-run ${status}`, labels[status] || status);
-        button.type = "button";
-        button.title = `查看 ${run.id}`;
-        button.addEventListener("click", () => openDetail(run.id));
-        cell.append(button);
-      } else cell.append(node("span", "matrix-cell", "—"));
-      line.append(cell);
-    }
-    return line;
-  }));
-}
-
-function renderRuns() {
-  const query = $("search").value.trim().toLowerCase();
-  const filter = $("status-filter").value;
-  const runs = sortedRuns().filter((run) => {
-    const haystack = [run.id, run.model, run.preset, run.benchmark, run.rq, run.stage].join(" ").toLowerCase();
-    return haystack.includes(query) && (!filter || run.status === filter);
+function row(label, value) { const item=el("div","mini-row"); item.append(el("span","",label),el("strong","",value)); return item; }
+function study() { return (current.studies || []).find((s)=>s.id==="nirvana"); }
+function run() { return [...(current.runs||[])].filter((r)=>r.project==="nirvana").sort((a,b)=>Date.parse(b.observed_at||0)-Date.parse(a.observed_at||0))[0]; }
+function stateText(stage) { return ({testing:"检查测试",collecting_source:"采集轨迹",acquiring:"寻找卡点",building_data:"生成训练数据",training:"训练中",evaluating_seen:"回测中",selecting:"选择策略",failed:"已中断"})[stage] || stage || "未知"; }
+function showTab(id) {
+  selectedTab=id;
+  $("key-numbers").hidden=id!=="results";
+  document.querySelector(".hero").classList.toggle("compact",id!=="results");
+  document.querySelectorAll(".tab-panel").forEach((panel)=>{panel.hidden=panel.id!==id;});
+  document.querySelectorAll(".tab").forEach((button)=>{
+    const active=button.dataset.tab===id;
+    button.classList.toggle("active",active);
+    if(active)button.setAttribute("aria-current","page");else button.removeAttribute("aria-current");
   });
-  $("run-count").textContent = `${runs.length} 条`;
-  if (!runs.length) {
-    const row = node("tr"), cell = node("td", "empty", "当前筛选下没有运行记录。");
-    cell.colSpan = 4; row.append(cell); $("run-body").replaceChildren(row); return;
-  }
-  $("run-body").replaceChildren(...runs.map((run) => {
-    const row = node("tr");
-    const first = node("td");
-    const link = node("button", "run-link", run.id);
-    link.type = "button";
-    link.addEventListener("click", () => openDetail(run.id));
-    first.append(link, node("span", "subline", run.stage || run.rq || "—"));
-    const combo = node("td", "", run.model || "未记录");
-    combo.append(node("span", "subline", `${run.preset || "默认"} · ${run.benchmark || "未分类"}`));
-    const state = node("td"); state.append(badge(displayStatus(run)));
-    row.append(first, combo, state, node("td", "", when(run.observed_at)));
-    return row;
-  }));
+  const url=new URL(location.href);url.searchParams.set("tab",id);history.replaceState(null,"",url);
 }
 
-function renderAgents() {
-  const agents = scopedAgents();
-  if (!agents.length) { $("agent-list").replaceChildren(node("div", "empty", "暂无 Agent 心跳。Agent 可通过 record-agent 写入当前任务和待决策事项。")); return; }
-  $("agent-list").replaceChildren(...agents.map((agent) => {
-    const card = node("div", "agent-card"), line = node("div", "agent-line");
-    line.append(node("span", "agent-name", agent.name || agent.id), badge(displayStatus(agent)));
-    card.append(line, node("p", "", agent.task || "未写入当前任务"), node("small", "", `更新：${when(agent.observed_at)}${agent.task_id ? ` · Task ${agent.task_id.slice(0, 8)}` : ""}`));
-    if (agent.decision) card.append(node("div", "decision-box", `待你决定：${agent.decision}`));
-    return card;
-  }));
+function renderHero(s, r) {
+  const source=(current.sources||[]).find((x)=>x.id==="nirvana");
+  const fresh=source && source.status==="connected" && Date.now()-Date.parse(source.observed_at||0)<120000;
+  $("connection").textContent=fresh?"已同步":"同步中断";
+  $("connection").className=`connection ${fresh?"connected":"disconnected"}`;
+  $("last-update").textContent=`更新于 ${age(s?.observed_at||r?.observed_at)}`;
+  $("run-name").textContent=s?.prefix||r?.id||"无运行记录";
+  $("run-title").textContent=s?.prefix?.replace(/^cycle_(\d+)_nirvana_v(\d+)$/i,"Cycle $1 · Nirvana v$2").replaceAll("_"," ")||"当前实验";
+  const f=s?.frontiers||{}, d=s?.dataset||{};
+  if (!s) $("headline").textContent="尚未读到实验记录。";
+  else if (s.stage==="training") {const losses=s.current_losses||[],last=losses.at(-1);$("headline").textContent=last?`${stateText(s.stage)} · 第 ${last.step} 步 loss ${Number(last.loss).toFixed(2)} · 本轮未评测`:`${stateText(s.stage)} · 暂无 loss · 本轮未评测`;}
+  else if (s.stage==="failed") $("headline").textContent=`${stateText(s.stage)} · ${s.training_error||"查看运行日志"}`;
+  else $("headline").textContent=`${stateText(s.stage)} · ${fmt(f.source_rollouts)} 条原始轨迹 · ${fmt(d.correction_pages)} 个纠正点`;
+  const alert=$("notice");
+  if (s?.training_error && s.stage==="failed") {alert.hidden=false;alert.textContent=`本轮明确报错：${s.training_error}`;}
+  else if (!fresh) {alert.hidden=false;alert.textContent="数据暂未更新；页面显示的是上次快照。";}
+  else alert.hidden=true;
+  const cards=[
+    ["原始轨迹",fmt(f.source_rollouts),"本轮采集"],
+    ["失败轨迹",fmt(f.source_failures),"进入卡点搜索"],
+    ["纠正点",fmt(d.correction_pages),"经过分支验证"],
+    ["训练行",fmt(d.rows),`${fmt(d.success_replay_rows)} 条成功回放 + ${fmt(d.correction_pages)} 条纠正`]
+  ];
+  put("key-numbers",...cards.map(([label,value,note])=>{const c=el("article","number-card");c.append(el("span","",label),el("strong","",value),el("small","",note));return c;}));
 }
 
-function renderResources() {
-  const resources = (latest.resources || []).filter(inProject);
-  if (!resources.length) { $("resource-list").replaceChildren(node("div", "empty", "尚无资源采样。连接远端探针后显示设备利用率。")); return; }
-  $("resource-list").replaceChildren(...resources.map((resource) => {
-    const card = node("div", "resource-card"), line = node("div", "resource-line");
-    line.append(node("span", "resource-name", resource.host || resource.id),
-                node("span", `badge ${stale(resource) ? "stale" : "active"}`, stale(resource) ? "已过期" : "已采样"));
-    card.append(line, node("small", "", `采样：${when(resource.observed_at)}`));
-    if (!resource.gpus || !resource.gpus.length) card.append(node("p", "", "设备指标不可用"));
-    for (const gpu of resource.gpus || []) {
-      const item = node("div", "gpu-row"), info = node("div", "gpu-info");
-      const util = gpu.util_percent == null ? "?" : gpu.util_percent;
-      const recent = (resource.samples || []).filter((sample) => Date.now() - Date.parse(sample.at) < 600000)
-        .flatMap((sample) => sample.gpus || []).filter((sample) => sample.index === gpu.index && sample.util_percent != null);
-      const average = recent.length >= 3 ? Math.round(recent.reduce((sum, sample) => sum + sample.util_percent, 0) / recent.length) : null;
-      info.append(node("span", "", `PPU ${gpu.index} · 当前 ${util}%${average == null ? "" : ` · 10m均值 ${average}%`}`), node("span", "", `${Math.round(gpu.used_mib / 1024)} / ${Math.round(gpu.total_mib / 1024)} GiB`));
-      const bar = node("div", "bar"), fill = node("i");
-      fill.style.width = `${Math.min(100, Math.max(0, gpu.util_percent || 0))}%`;
-      bar.append(fill); item.append(info, bar); card.append(item);
-    }
-    return card;
-  }));
+function svgChart(points, yKey, maxY) {
+  const wrap=el("div","chart-wrap");
+  if (!points?.length) {wrap.append(el("p","no-curve","暂无训练记录"));return wrap;}
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 640 260");svg.setAttribute("role","img");svg.setAttribute("aria-label","训练 loss 随优化步数变化");
+  const xs=points.map((p)=>Number(p.step));const ys=points.map((p)=>Number(p[yKey]));
+  const lo=Math.min(...ys), hi=maxY||Math.max(...ys), range=Math.max(.01,hi-Math.min(0,lo));
+  const point=(p)=>`${54+(Number(p.step)-Math.min(...xs))/Math.max(1,Math.max(...xs)-Math.min(...xs))*540},${216-(Number(p[yKey])-Math.min(0,lo))/range*178}`;
+  for (let i=0;i<4;i++) {const line=document.createElementNS(svg.namespaceURI,"line");line.setAttribute("x1","54");line.setAttribute("x2","594");line.setAttribute("y1",String(38+i*59));line.setAttribute("y2",String(38+i*59));line.setAttribute("class","gridline");svg.append(line);}
+  const poly=document.createElementNS(svg.namespaceURI,"polyline");poly.setAttribute("points",points.map(point).join(" "));poly.setAttribute("class","loss-line");svg.append(poly);
+  points.forEach((p)=>{const circle=document.createElementNS(svg.namespaceURI,"circle");const [x,y]=point(p).split(",");circle.setAttribute("cx",x);circle.setAttribute("cy",y);circle.setAttribute("r","5");circle.setAttribute("class","loss-dot");const title=document.createElementNS(svg.namespaceURI,"title");title.textContent=`第 ${p.step} 步：loss ${p[yKey]}`;circle.append(title);svg.append(circle);});
+  wrap.append(svg);const axis=el("div","chart-axis");axis.append(el("span","",`第 ${Math.min(...xs)} 步`),el("span","",`第 ${Math.max(...xs)} 步`));wrap.append(axis);return wrap;
+}
+function renderResults(s) {
+  const options=[{name:"本轮 · "+stateText(s?.stage),losses:s?.current_losses||[],current:true},...(s?.history||[]).map((h)=>({...h,current:false}))];
+  const select=$("curve-select"), chosen=select.value;
+  select.replaceChildren(...options.map((o,i)=>{const x=el("option","",o.name);x.value=String(i);return x;}));
+  select.value=chosen && Number(chosen)<options.length?chosen:"0";
+  function draw(){const item=options[Number(select.value)]||options[0], first=item.losses[0], last=item.losses.at(-1);put("curve-chart",svgChart(item.losses,"loss"));$("curve-caption").textContent=item.current?(last?`第 ${first.step} 步 ${Number(first.loss).toFixed(2)} → 第 ${last.step} 步 ${Number(last.loss).toFixed(2)} · 自动更新`:"暂无训练记录"):`历史运行 · ${item.name}`;}
+  select.onchange=draw;draw();
+  const hist=(s?.history||[]).flatMap((h)=>h.evals.map((e)=>({...e,name:h.name})));
+  if (!hist.length) put("eval-chart",el("p","empty","尚无可用评测结果。"));
+  else put("eval-chart",...hist.map((e)=>{const box=el("div","eval-row");const title=el("div","eval-title");title.append(el("strong","",`${e.name} · step ${e.step}`),el("span","",`${e.wins30}/${e.tasks} @30 · ${e.wins50}/${e.tasks} @50`));const bar=el("div","eval-bar");const fill=el("i");fill.style.width=`${Math.min(100,Number(e.wins50)/Number(e.tasks)*100)}%`;bar.append(fill);box.append(title,bar);return box;}));
+  const d=s?.dataset||{}, f=s?.frontiers||{}, bullets=[];
+  if (s?.stage==="failed") bullets.push(s.training_error||"本轮中断，需查看日志。");
+  else if (s?.stage==="training") bullets.push("本轮尚无评测；训练 loss 不能说明任务成功率。");
+  if (f.source_failures && d.correction_pages) bullets.push(`${fmt(f.source_failures)} 条失败轨迹产生 ${fmt(d.correction_pages)} 个纠正点；这两个数不能相除当作覆盖率。`);
+  if (hist.length) bullets.push("历史 checkpoint 的成功数波动较大。本轮先跑完 Valid-Seen，再决定是否保留新策略。");
+  put("diagnosis",...bullets.map((b)=>el("p","diagnostic-line",b)));
 }
 
-function detailRow(list, name, value, path = false) {
-  list.append(node("dt", "", name), node("dd", path ? "path-value" : "", value || "未记录"));
+function renderData(s) {
+  const f=s?.frontiers||{},d=s?.dataset||{};
+  const steps=[["原始轨迹",f.source_rollouts],["失败轨迹",f.source_failures],["比较点",f.groups],["实际执行的分支",f.branch_episodes],["纠正点",d.correction_pages],["总训练行",d.rows]];
+  put("data-funnel",...steps.map(([name,num],i)=>{const box=el("div","funnel-step");box.append(el("span","funnel-index",String(i+1).padStart(2,"0")),el("span","",name),el("strong","",fmt(num)));return box;}));
+  const family=d.correction_families||{};const maximum=Math.max(1,...Object.values(family));
+  put("family-bars",...Object.entries(family).map(([name,n])=>{const box=el("div","family-row");const title=el("div","family-title");title.append(el("span","",familyNames[name]||name),el("strong","",fmt(n)));const bar=el("div","family-bar"),fill=el("i");fill.style.width=`${Number(n)/maximum*100}%`;bar.append(fill);box.append(title,bar);return box;}));
+  const ex=d&&s.training_example||{};const target=ex.target?.content||"—";
+  const sample=el("div","sample");sample.append(row("纠正动作",target),row("原始错误动作",ex.rejected||"—"),row("标签类型",classNames[ex.learnability_class]||ex.learnability_class||"—"),row("正例集合",(ex.positive_actions||[]).join(" · ")||"—"));
+  const button=el("button","text-button","查看训练输入");button.onclick=()=>openSample(ex);sample.append(button);put("training-example",sample);
 }
 
-function renderDetail() {
-  const run = (latest.runs || []).find((item) => item.id === selectedRun);
-  if (!run) { closeDetail(); return; }
-  const content = $("detail-content");
-  const title = node("h2", "", run.id);
-  const status = badge(displayStatus(run));
-  const basics = node("section", "detail-section"), grid = node("dl", "detail-grid");
-  basics.append(node("h3", "", "运行信息"));
-  for (const [name, key] of [["项目", "project"], ["研究问题", "rq"], ["模型", "model"], ["配置", "preset"], ["Benchmark", "benchmark"], ["阶段", "stage"], ["主机", "host"]]) detailRow(grid, name, run[key]);
-  detailRow(grid, "最后观测", when(run.observed_at));
-  if (run.pid) detailRow(grid, "进程 PID", `${run.pid} (${run.pid_alive ? "存活" : "未运行"})`);
-  basics.append(grid);
-  const paths = node("section", "detail-section"), pathGrid = node("dl", "detail-grid");
-  paths.append(node("h3", "", "配置 / 日志 / 结果路径"));
-  for (const [name, key] of [["配置", "config_path"], ["日志", "log_path"], ["结果", "result_path"]]) {
-    const value = key === "result_path" && run.result_exists === false ? `${run[key] || "未记录"}（尚未生成）` : run[key];
-    detailRow(pathGrid, name, value, true);
-  }
-  paths.append(pathGrid);
-  const config = node("section", "detail-section");
-  config.append(node("h3", "", "配置快照（上限 8 KiB）"), node("pre", "log-tail", run.config_preview || "暂无配置快照；路径见上方。"));
-  const log = node("section", "detail-section"); log.append(node("h3", "", "日志末尾（上限 16 KiB）"), node("pre", "log-tail", run.log_tail || "暂无日志快照。可按上方路径在实验主机查看原文件。"));
-  content.replaceChildren(title, status);
-  if (run.reason) content.append(node("p", "warning", run.reason));
-  if (run.progress && Object.keys(run.progress).length) content.append(node("p", "subline", Object.entries(run.progress).map(([key, value]) => `${key}: ${value}`).join(" · ")));
-  content.append(basics, paths, config, log);
+function stageValue(s,i) {const f=s?.frontiers||{},d=s?.dataset||{};return [f.source_rollouts,f.groups,f.candidate_origins?.public_context_teacher,f.branch_episodes,d.correction_pages,(s?.current_losses||[]).length][i];}
+function stageValueText(s,i) {return `${fmt(stageValue(s,i))} ${["条轨迹","个比较点","个教师候选","次分支执行","个纠正点","个训练点"][i]}`;}
+function renderPipeline(s) {
+  put("pipeline",...stages.map((stage,i)=>{const button=el("button",`pipeline-node ${selectedStage===i?"selected":""}`);button.type="button";button.setAttribute("role","listitem");button.append(el("span","pipeline-num",String(i+1).padStart(2,"0")),el("strong","",stage.title),el("small","",stage.short),el("em","",stageValueText(s,i)));button.onclick=()=>{selectedStage=i;renderPipeline(s);};return button;}));
+  const stage=stages[selectedStage];const detail=el("div","stage-inner");detail.append(el("h3","",stage.title),row("输入",stage.input),row("产物",stage.output),row("本轮数量",stageValueText(s,selectedStage)));
+  if(selectedStage===2) detail.append(el("p","caption","原始教师对话未保存在实验产物中；可查看建议动作和证据摘要。"));
+  if(selectedStage===3) detail.append(el("p","caption","原始动作与替代动作从同一状态继续执行，比较实际后果。"));
+  if(selectedStage===5) detail.append(el("p","caption","当前有 loss 和评测记录，未记录逐步梯度。"));
+  put("stage-detail",detail);
 }
 
-function openDetail(id) { selectedRun = id; renderDetail(); $("detail").hidden = false; $("detail-backdrop").hidden = false; }
-function closeDetail() { selectedRun = null; $("detail").hidden = true; $("detail-backdrop").hidden = true; }
-
+async function chooseTrace(id) {
+  selectedTrace=id;trace=null;
+  put("call-list",el("p","empty","正在读取真实调用记录…"));
+  try {const response=await fetch(`/api/trace/${encodeURIComponent(id)}`,{cache:"no-store"});if(!response.ok)throw new Error(`HTTP ${response.status}`);trace=await response.json();renderTrace();}
+  catch(error){put("call-list",el("p","empty",`调用记录不可用：${error.message}`));}
+}
+function renderTraceBrowser(s) {
+  const list=s?.trace_index||[];$("trace-count").textContent=`${list.length} 条`;
+  if(!list.length){put("trace-list",el("p","empty","本轮还没有可复查的纠正样例。"));return;}
+  put("trace-list",...list.map((item)=>{const button=el("button",`trace-option ${selectedTrace===item.id?"selected":""}`);button.type="button";button.append(el("strong","",familyNames[item.family]||item.family),el("small","",`${item.calls} 条调用记录`));button.onclick=()=>{chooseTrace(item.id);renderTraceBrowser(s);};return button;}));
+  if(!selectedTrace || !list.some((x)=>x.id===selectedTrace)) chooseTrace(list[0].id);
+}
+function renderTrace() {
+  if(!trace)return;
+  const task=(trace.task_id||"").split("/").find((part)=>part.startsWith(`${trace.family}-`))||trace.task_id||"—";
+  const heading=el("div","trace-head");heading.append(el("h3","",familyNames[trace.family]||trace.family),el("p","",`任务 ${task} · 原动作：${trace.source_action||"—"}`));put("trace-heading",heading);
+  put("branches",...trace.candidate_summaries.map((b)=>{const box=el("div",`branch-chip ${b.factual?"factual":b.terminal?"winning":""}`);box.append(el("small","",b.factual?"原始动作":originNames[b.origin]||b.origin||"候选"),el("strong","",b.action||"—"),el("span","",b.terminal?"完成任务":`${b.steps} 步 · ${b.task_predicates?.length||0} 个任务谓词`));return box;}));
+  let previous="";const nodes=[];
+  for(const call of trace.nodes){if(call.phase!==previous){nodes.push(el("h4","phase-title",call.phase));previous=call.phase;}const button=el("button","call-node");button.type="button";button.append(el("span","call-no",String(call.id).padStart(2,"0")),el("span","call-actor",call.actor),el("strong","",call.output||"无输出"),el("span","call-open","查看记录 ↗"));button.onclick=()=>openCall(call);nodes.push(button);}
+  nodes.push(el("p","caption","输入由环境记录重建；完整 API 请求未保存。"));
+  if(trace.truncated) nodes.push(el("p","caption","这是有界预览；部分后续调用未复制到页面，原始文件仍在实验主机。"));
+  put("call-list",...nodes);
+}
+function dialogSection(title,value) {const section=el("section","dialog-section");section.append(el("h3","",title),el("pre","",value||"未记录"));return section;}
+function openCall(call) {
+  $("dialog-title").textContent=`${call.phase} · ${call.actor} · 第 ${call.number} 次`;
+  const parts=[dialogSection("当步公开输入 / 环境上下文",call.input),dialogSection("模型输出 / 采取的动作",call.output),dialogSection("动作后的环境反馈",call.observation)];
+  if(call.usage?.total_tokens)parts.push(el("p","caption",`本次 token 用量：${fmt(call.usage.total_tokens)}`));
+  if(call.prompt_available===false)parts.push(el("p","warning","原始教师 prompt/response 未被保存；此处只有审计摘要。"));
+  put("dialog-body",...parts);$("call-dialog").hidden=false;$("dialog-backdrop").hidden=false;
+}
+function openSample(ex) {$("dialog-title").textContent="真实训练样本 · messages";put("dialog-body",...(ex.messages||[]).map((m)=>dialogSection(m.role||"message",m.content)));$("call-dialog").hidden=false;$("dialog-backdrop").hidden=false;}
+function closeDialog() {$("call-dialog").hidden=true;$("dialog-backdrop").hidden=true;}
+function renderOps(s,r) {
+  const box=el("div");box.append(row("当前阶段",stateText(s?.stage||r?.stage)),row("运行状态",r?.status||"未知"),row("实验主机",r?.host||"—"),row("数据目录",s?.artifact_paths?.dataset||"—"),row("运行日志",s?.artifact_paths?.train_log||"—"));
+  if(r?.reason)box.append(row("最近记录",r.reason));
+  const agents=(current.agents||[]).filter((a)=>a.project==="nirvana");agents.forEach((a)=>box.append(row(a.name||a.id,`${a.task||""} · ${age(a.observed_at)}`)));
+  put("ops-info",box);
+}
 async function refresh() {
-  try {
-    const response = await fetch("/api/snapshot", {cache: "no-store"});
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    latest = await response.json();
-    const previousProject = $("project-filter").value;
-    const projects = [...new Set([...(latest.runs || []), ...(latest.agents || [])].map((item) => item.project).filter(Boolean))].sort();
-    const allProjects = node("option", "", "全部项目"); allProjects.value = "";
-    $("project-filter").replaceChildren(allProjects, ...projects.map((project) => {
-      const option = node("option", "", project); option.value = project; return option;
-    }));
-    $("project-filter").value = projects.includes(previousProject) ? previousProject : "";
-    const source = (!$("project-filter").value || $("project-filter").value === "nirvana") ? (latest.sources || []).find((item) => item.id === "nirvana") : null;
-    const healthy = !source || (source.status === "connected" && !stale(source));
-    $("connection").className = `connection${healthy ? "" : " error"}`;
-    $("connection").textContent = source ? (healthy ? "Nirvana 远端已连接" : "Nirvana 数据连接异常 / 过期") : "状态目录已连接";
-    $("refreshed").textContent = `页面更新：${new Date().toLocaleTimeString("zh-CN")} · ${(latest.errors || []).length} 个记录错误`;
-    renderSummary(); renderMatrix(); renderRuns(); renderAgents(); renderResources();
-    if (selectedRun) renderDetail();
-  } catch (error) {
-    $("connection").className = "connection error";
-    $("connection").textContent = `无法读取状态：${error.message}`;
-  }
+  try {const response=await fetch("/api/snapshot",{cache:"no-store"});if(!response.ok)throw new Error(`HTTP ${response.status}`);current=await response.json();const s=study(),r=run();renderHero(s,r);renderResults(s);renderData(s);renderPipeline(s);renderTraceBrowser(s);renderOps(s,r);}
+  catch(error){$("connection").className="connection disconnected";$("connection").textContent=`无法读取研究状态：${error.message}`;}
 }
-
-$("search").addEventListener("input", renderRuns);
-$("status-filter").addEventListener("change", renderRuns);
-$("project-filter").addEventListener("change", () => { renderSummary(); renderMatrix(); renderRuns(); renderAgents(); renderResources(); });
-$("close-detail").addEventListener("click", closeDetail);
-$("detail-backdrop").addEventListener("click", closeDetail);
-document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDetail(); });
-refresh();
-setInterval(refresh, 10000);
+document.querySelectorAll(".tab").forEach((button)=>button.addEventListener("click",()=>showTab(button.dataset.tab)));
+showTab(selectedTab);
+$("close-dialog").addEventListener("click",closeDialog);$("dialog-backdrop").addEventListener("click",closeDialog);document.addEventListener("keydown",(e)=>{if(e.key==="Escape")closeDialog();});
+refresh();setInterval(refresh,15000);
