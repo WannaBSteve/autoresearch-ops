@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Autoresearch Ops · 实验现场</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="rail" aria-label="研究导航">
+      <div class="brand"><span class="brand-mark">A<span>·</span>O</span><div><strong>Autoresearch<br>Ops</strong><small>Research control room</small></div></div>
+      <nav>
+        <a class="nav-active" href="#overview">总览</a>
+        <a href="#matrix">实验矩阵</a>
+        <a href="#runs">运行记录</a>
+        <a href="#team">Agent / 决策</a>
+        <a href="#resources">资源</a>
+      </nav>
+      <div class="rail-foot"><span class="rail-dot"></span> 本地只读视图<br><small>代码与运行状态分离</small></div>
+    </aside>
+    <main id="overview">
+      <header class="topbar">
+        <div><div class="eyebrow">EXPERIMENT OPERATIONS</div><h1>实验现场</h1><p>组合、运行、故障与决策，放在同一个视野里。</p></div>
+        <div class="top-meta"><div id="connection" class="connection">正在连接状态目录…</div><div id="refreshed" class="refreshed"></div></div>
+      </header>
+      <section class="summary" id="summary" aria-label="运行概览"></section>
+      <div class="workspace">
+        <div class="primary">
+          <section class="panel" id="matrix">
+            <div class="panel-head"><div><div class="eyebrow">COVERAGE</div><h2>实验矩阵</h2></div><span class="panel-note">每格：模型 × 配置 × Benchmark</span></div>
+            <div class="table-scroll"><table class="matrix-table"><thead id="matrix-head"></thead><tbody id="matrix-body"></tbody></table></div>
+            <p class="muted footnote">空格表示没有记录，不等于实验失败。把计划组合写为 planned 后才会进入待运行统计。</p>
+          </section>
+          <section class="panel" id="runs">
+            <div class="panel-head"><div><div class="eyebrow">RUNS</div><h2>运行记录</h2></div><span id="run-count" class="panel-note"></span></div>
+            <div class="filters"><label class="search-label"><span>搜索</span><input id="search" type="search" placeholder="模型、配置、Benchmark、RQ…"></label><label class="status-label"><span>项目</span><select id="project-filter"><option value="">全部项目</option></select></label><label class="status-label"><span>状态</span><select id="status-filter"><option value="">全部状态</option><option value="running">运行中</option><option value="succeeded">已完成</option><option value="failed">失败</option><option value="planned">待运行</option><option value="unknown">未知</option></select></label></div>
+            <div class="table-scroll"><table class="runs-table"><thead><tr><th>运行 / 阶段</th><th>组合</th><th>状态</th><th>最后观测</th></tr></thead><tbody id="run-body"></tbody></table></div>
+          </section>
+        </div>
+        <div class="secondary">
+          <section class="panel" id="team"><div class="panel-head"><div><div class="eyebrow">PEOPLE & AGENTS</div><h2>协同 / 待决策</h2></div></div><div id="agent-list"></div></section>
+          <section class="panel" id="resources"><div class="panel-head"><div><div class="eyebrow">COMPUTE</div><h2>资源快照</h2></div></div><div id="resource-list"></div></section>
+          <section class="note-card"><strong>可信状态原则</strong><p>Agent 的“正在思考”不代表实验仍在运行。运行阶段来自 runner / 进程，资源来自设备采样；超过两分钟未更新会标记为过期。</p></section>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div id="detail-backdrop" class="detail-backdrop" hidden></div>
+  <aside id="detail" class="detail" aria-label="运行详情" hidden>
+    <div class="detail-top"><span class="eyebrow">RUN DETAIL</span><button id="close-detail" type="button" aria-label="关闭详情">×</button></div>
+    <div id="detail-content"></div>
+  </aside>
+</body>
+</html>

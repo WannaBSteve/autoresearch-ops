@@ -10,6 +10,8 @@
 - `INTRO.md`：维护从 motivation 与证据，到 non-trivial goal，再到关键 challenges 的叙事链。
 - `experiments/`：每个 RQ 一份可直接填写的实验表；方法、逐次运行数据和产物链接都留在这里。
 
+实验运行与 Agent 协同可选用 [本地 Research Ops 前端](docs/dashboard.md)：矩阵、运行详情、失败原因、待决策事项和资源快照集中展示。它只读取仓库外的小型状态记录；大文件、研究结果和实际执行逻辑仍各归其位。Nirvana 现有远端实验可通过只读 SSH 适配器接入。
+
 GitHub 保存跨 session 记忆。主 Agent 不需要维护状态机；其他 Agent 也不需要加入固定 crew。
 
 ## 新建课题
