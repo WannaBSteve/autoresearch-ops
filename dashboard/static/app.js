@@ -39,6 +39,10 @@ function row(label, value) { const item=el("div","mini-row"); item.append(el("sp
 function study() { return (current.studies || []).find((s)=>s.id==="nirvana"); }
 function run() { return [...(current.runs||[])].filter((r)=>r.project==="nirvana").sort((a,b)=>Date.parse(b.observed_at||0)-Date.parse(a.observed_at||0))[0]; }
 function stateText(stage) { return ({testing:"检查测试",collecting_source:"采集轨迹",acquiring:"寻找卡点",building_data:"生成训练数据",training:"训练中",evaluating_seen:"回测中",selecting:"选择策略",failed:"已中断"})[stage] || stage || "未知"; }
+function failureText(s,r) {
+  const reason=s?.training_error||r?.reason||"";
+  return /signal:\s*15/.test(reason)?"训练进程收到 SIGTERM（信号 15）；现有记录未说明终止来源。":reason||"运行中断，原因尚未记录。";
+}
 function showTab(id) {
   selectedTab=id;
   $("key-numbers").hidden=id!=="results";
@@ -63,10 +67,10 @@ function renderHero(s, r) {
   const f=s?.frontiers||{}, d=s?.dataset||{};
   if (!s) $("headline").textContent="尚未读到实验记录。";
   else if (s.stage==="training") {const losses=s.current_losses||[],last=losses.at(-1);$("headline").textContent=last?`${stateText(s.stage)} · 第 ${last.step} 步 loss ${Number(last.loss).toFixed(2)} · 本轮未评测`:`${stateText(s.stage)} · 暂无 loss · 本轮未评测`;}
-  else if (s.stage==="failed") $("headline").textContent=`${stateText(s.stage)} · ${s.training_error||"查看运行日志"}`;
+  else if (s.stage==="failed") $("headline").textContent="已中断 · 本轮未评测";
   else $("headline").textContent=`${stateText(s.stage)} · ${fmt(f.source_rollouts)} 条原始轨迹 · ${fmt(d.correction_pages)} 个纠正点`;
   const alert=$("notice");
-  if (s?.training_error && s.stage==="failed") {alert.hidden=false;alert.textContent=`本轮明确报错：${s.training_error}`;}
+  if (s?.stage==="failed") {alert.hidden=false;alert.textContent=failureText(s,r);}
   else if (!fresh) {alert.hidden=false;alert.textContent="数据暂未更新；页面显示的是上次快照。";}
   else alert.hidden=true;
   const cards=[
@@ -91,7 +95,7 @@ function svgChart(points, yKey, maxY) {
   points.forEach((p)=>{const circle=document.createElementNS(svg.namespaceURI,"circle");const [x,y]=point(p).split(",");circle.setAttribute("cx",x);circle.setAttribute("cy",y);circle.setAttribute("r","5");circle.setAttribute("class","loss-dot");const title=document.createElementNS(svg.namespaceURI,"title");title.textContent=`第 ${p.step} 步：loss ${p[yKey]}`;circle.append(title);svg.append(circle);});
   wrap.append(svg);const axis=el("div","chart-axis");axis.append(el("span","",`第 ${Math.min(...xs)} 步`),el("span","",`第 ${Math.max(...xs)} 步`));wrap.append(axis);return wrap;
 }
-function renderResults(s) {
+function renderResults(s,r) {
   const options=[{name:"本轮 · "+stateText(s?.stage),losses:s?.current_losses||[],current:true},...(s?.history||[]).map((h)=>({...h,current:false}))];
   const select=$("curve-select"), chosen=select.value;
   select.replaceChildren(...options.map((o,i)=>{const x=el("option","",o.name);x.value=String(i);return x;}));
@@ -102,7 +106,7 @@ function renderResults(s) {
   if (!hist.length) put("eval-chart",el("p","empty","尚无可用评测结果。"));
   else put("eval-chart",...hist.map((e)=>{const box=el("div","eval-row");const title=el("div","eval-title");title.append(el("strong","",`${e.name} · step ${e.step}`),el("span","",`${e.wins30}/${e.tasks} @30 · ${e.wins50}/${e.tasks} @50`));const bar=el("div","eval-bar");const fill=el("i");fill.style.width=`${Math.min(100,Number(e.wins50)/Number(e.tasks)*100)}%`;bar.append(fill);box.append(title,bar);return box;}));
   const d=s?.dataset||{}, f=s?.frontiers||{}, bullets=[];
-  if (s?.stage==="failed") bullets.push(s.training_error||"本轮中断，需查看日志。");
+  if (s?.stage==="failed") bullets.push(`本轮训练已中断，尚无评测；下一步检查运行日志和作业管理器记录。`);
   else if (s?.stage==="training") bullets.push("本轮尚无评测；训练 loss 不能说明任务成功率。");
   if (f.source_failures && d.correction_pages) bullets.push(`${fmt(f.source_failures)} 条失败轨迹产生 ${fmt(d.correction_pages)} 个纠正点；这两个数不能相除当作覆盖率。`);
   if (hist.length) bullets.push("历史 checkpoint 的成功数波动较大。本轮先跑完 Valid-Seen，再决定是否保留新策略。");
@@ -171,7 +175,7 @@ function renderOps(s,r) {
   put("ops-info",box);
 }
 async function refresh() {
-  try {const response=await fetch("/api/snapshot",{cache:"no-store"});if(!response.ok)throw new Error(`HTTP ${response.status}`);current=await response.json();const s=study(),r=run();renderHero(s,r);renderResults(s);renderData(s);renderPipeline(s);renderTraceBrowser(s);renderOps(s,r);}
+  try {const response=await fetch("/api/snapshot",{cache:"no-store"});if(!response.ok)throw new Error(`HTTP ${response.status}`);current=await response.json();const s=study(),r=run();renderHero(s,r);renderResults(s,r);renderData(s);renderPipeline(s);renderTraceBrowser(s);renderOps(s,r);}
   catch(error){$("connection").className="connection disconnected";$("connection").textContent=`无法读取研究状态：${error.message}`;}
 }
 document.querySelectorAll(".tab").forEach((button)=>button.addEventListener("click",()=>showTab(button.dataset.tab)));
